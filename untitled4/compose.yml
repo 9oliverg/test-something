@@ -1,0 +1,27 @@
+
+services:
+    db:
+      # We use a mariadb image which supports both amd64 & arm64 architecture
+      image: mariadb:10.6.4-focal
+      # If you really want to use MySQL, uncomment the following line
+      #image: mysql:8.0.27
+      restart: always
+      secrets:
+        - db-password
+      volumes:
+        - db-data:/var/lib/mysql
+      environment:
+        - MYSQL_DATABASE=example
+        - MYSQL_ROOT_PASSWORD_FILE=/run/secrets/db-password
+      expose:
+        - 3306
+        - 33060
+    java_app:
+      build: .
+      ports:
+        - "8080:8080" # Or your application's port
+secrets:
+  db-password:
+    file: db/password.txt
+volumes:
+  db-data:
