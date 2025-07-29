@@ -7,10 +7,7 @@ import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
-import java.sql.Connection;
-import java.sql.DriverManager;
-import java.sql.PreparedStatement;
-import java.sql.Statement;
+import java.sql.*;
 
 //TIP To <b>Run</b> code, press <shortcut actionId="Run"/> or
 // click the <icon src="AllIcons.Actions.Execute"/> icon in the gutter.
@@ -28,6 +25,10 @@ public class Main {
         stmt.executeUpdate("CREATE TABLE IF NOT EXISTS students (id int)");
         for (int i = 0; i < 10; i++) {
             stmt.executeUpdate("INSERT INTO students VALUES (" + i + ")");
+        }
+        ResultSet rs = stmt.executeQuery("SELECT * FROM students;");
+        while (rs.next()) {
+            System.out.println(rs.getInt("id"));
         }
         System.out.println("Connected to database successfully");
         HttpServer server = HttpServer.create(new InetSocketAddress(8080), 0);
