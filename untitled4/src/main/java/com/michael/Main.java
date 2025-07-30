@@ -22,7 +22,7 @@ public class Main {
         connection = DriverManager.getConnection("jdbc:mysql://db/example?allowPublicKeyRetrieval=true&useSSL=false", "root", "db-vp2lf");
         Statement stmt = connection.createStatement();
         stmt.executeUpdate("USE test;");
-        stmt.executeUpdate("DROP TABLE students");
+        stmt.executeUpdate("DROP TABLE IF EXISTS students");
         stmt.executeUpdate("CREATE TABLE IF NOT EXISTS students (id int NOT NULL PRIMARY KEY,name varchar(64),email varchar(64),dateofbirth varchar(20),UNIQUE (id))");
         System.out.println("Connected to database successfully");
         HttpServer server = HttpServer.create(new InetSocketAddress(8080), 0);
