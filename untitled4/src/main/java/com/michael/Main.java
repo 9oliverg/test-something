@@ -4,12 +4,14 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
 import com.sun.net.httpserver.HttpServer;
 
+import javax.swing.plaf.nimbus.State;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.sql.*;
 import java.util.ArrayList;
 import java.util.List;
@@ -37,38 +39,16 @@ public class Main {
     static class MyHandler implements HttpHandler {
         @Override
         public void handle(HttpExchange exchange) throws IOException {
-            if(exchange.getRequestURI().toString().contains("/del")){
-                System.out.println(exchange.getRequestURI().getQuery());
-                try{
-                    Statement stmt = connection.createStatement();
-                    stmt.executeUpdate("DELETE FROM students where id ="+exchange.getRequestURI().getQuery().split("=")[1]);
-                } catch (SQLException e) {
-                    throw new RuntimeException(e);
-                }
-            };
-            if(exchange.getRequestURI().toString().contains("/teacher")){
-                System.out.println(exchange.getRequestURI().getQuery());
-                try{
-                    Statement stmt = connection.createStatement();
-                    ResultSet rs = stmt.executeQuery("SELECT * FROM students where id ="+exchange.getRequestURI().getQuery().split("=")[1]);
-                    while(rs.next()){
-                        System.out.println(rs.getInt("name"));
-                    }
-                    exchange.sendResponseHeaders(200, 0);
-                } catch (SQLException e) {
-                    throw new RuntimeException(e);
-                }
-            };
 
             exchange.getResponseHeaders().add("Access-Control-Allow-Origin", "*");
-
             if (exchange.getRequestMethod().equalsIgnoreCase("OPTIONS")) {
                 exchange.getResponseHeaders().add("Access-Control-Allow-Methods", "GET, OPTIONS");
                 exchange.getResponseHeaders().add("Access-Control-Allow-Headers", "Content-Type,Authorization");
                 exchange.sendResponseHeaders(204, -1);
                 return;
             }
-            if(exchange.getRequestMethod().equals("GET")) {
+            //Get All Students
+            if (exchange.getRequestMethod().equals("GET")) {
                 try {
                     Statement stmt = connection.createStatement();
                     ResultSet rs = stmt.executeQuery("SELECT * FROM students");
@@ -76,124 +56,96 @@ public class Main {
                     while (rs.next()) {
                         StringBuilder line = new StringBuilder();
                         line.append(rs.getString("id"));
-                        line.append(","+rs.getString("name"));
-                        line.append(","+rs.getString("email"));
-                        line.append(","+rs.getString("dateofbirth"));
+                        line.append("," + rs.getString("name"));
+                        line.append("," + rs.getString("email"));
+                        line.append("," + rs.getString("dateofbirth"));
                         output.add(line.toString());
                     }
                     StringBuilder response = new StringBuilder();
-                    for (String s:output){
+                    for (String s : output) {
                         response.append(s);
                         response.append("\n");
                     }
-                    exchange.sendResponseHeaders(200, response.length());
-                    OutputStream os = exchange.getResponseBody();
-                    os.write(response.toString().getBytes());
-                    os.close();
+                    sendResult(exchange,response.toString(),200);
 
-                }
-                catch (SQLException e) {
-                    e.printStackTrace();
+                } catch (SQLException e) {
+                    sendResult(exchange,"Error returning Students",400);
                 }
             }
-            if(exchange.getRequestMethod().equals("PUT")){
-                InputStreamReader isr = new InputStreamReader(exchange.getRequestBody(), "utf-8");
-                BufferedReader br = new BufferedReader(isr);
-                int b;
-                StringBuilder buf = new StringBuilder();
-                while ((b = br.read()) != -1) {
-                    buf.append((char) b);
+            if (exchange.getRequestMethod().equals("POST")) {
+                //CREATE MULTIPLE STUDENTS
+                if(exchange.getRequestURI().getPath().contains("/multiple")) {
+                    String body = URLDecoder.decode(getBody(exchange), StandardCharsets.UTF_8);
+                    String parsed = body.substring(5);
+                    String[] splitByLine = parsed.split("\n");
+                    for(String s : splitByLine) {
+                        Student newStudent = Student.parseStudentCsv(s);
+                        System.out.println(newStudent.id);
+                        try {
+                            Statement stmt = connection.createStatement();
+                            stmt.executeUpdate("insert into students values(" + Integer.parseInt(newStudent.id) + ",'" + newStudent.name + "','" + newStudent.email + "','" + newStudent.dateofbirth + "');");
+                        } catch (SQLException e) {
+                            sendResult(exchange, "Error returning Students", 400);
+                        }
+                    }
+                    sendResult(exchange,"Successfully added Students",200);
                 }
-                br.close();
-                isr.close();
-                System.out.println(URLDecoder.decode(buf.toString(), "UTF-8"));
-                String[] a =  URLDecoder.decode(buf.toString(), "UTF-8").split("&");
-                String name = "";
-                String email = "";
-                String dateofbirth = "";
+                //CREATE NEW STUDENT
+                else {
+                    String body = URLDecoder.decode(getBody(exchange), StandardCharsets.UTF_8);
+                    Student newStudent = Student.parseStudent(body);
+                    if (checkifInt(newStudent.id)) {
+                        try {
+                            Statement stmt = connection.createStatement();
+                            System.out.println("insert into students values(" + Integer.parseInt(newStudent.id) + ",'" + newStudent.name + "','" + newStudent.email + "','" + newStudent.dateofbirth + "');");
+                            stmt.executeUpdate("insert into students values(" + Integer.parseInt(newStudent.id) + ",'" + newStudent.name + "','" + newStudent.email + "','" + newStudent.dateofbirth + "');");
+                            sendResult(exchange, "Inserted successfully", 200);
+                        } catch (SQLException e) {
+                            e.printStackTrace();
+                            sendResult(exchange, "Error with Parameters", 400);
+                        }
+                    } else {
+                        sendResult(exchange, "Error with ID", 400);
+                    }
+                }
+            }
+            //Update Student
+            if (exchange.getRequestMethod().equals("PUT")) {
+                String response = getBody(exchange);
+                Student updateStudent = Student.parseStudent(response);
+                System.out.println(updateStudent.generateUpdate());
                 String stringId = exchange.getRequestURI().getQuery().split("=")[1];
-                try{
-                    double d =  Double.parseDouble(stringId);
-                }
-                catch (NumberFormatException e){
-                    System.out.println("test");
-                    String response = "Error with ID";
-                    exchange.sendResponseHeaders(400, response.length());
-                    OutputStream os = exchange.getResponseBody();
-                    os.write(response.getBytes());
-                    os.close();
-                }
-                int id =  Integer.parseInt(stringId);
-                try {
-                    Statement stmt = connection.createStatement();
-                    ResultSet rs = stmt.executeQuery("Select from students where id=" + id);
-                    while(rs.next()){
-                        name =  rs.getString("name");
-                        email =  rs.getString("email");
-                        dateofbirth =  rs.getString("dateofbirth");
+                if(checkifInt(stringId)){
+                    try{
+                        Statement stmt = connection.createStatement();
+                        System.out.println("update students "+updateStudent.generateUpdate()+ "where id="+Integer.parseInt(stringId));
+                        stmt.executeUpdate("update students "+updateStudent.generateUpdate()+ "where id="+Integer.parseInt(stringId));
+                    } catch (SQLException e) {
+                        sendResult(exchange, "Error with Params", 400);
                     }
                 }
-                catch (SQLException e) {
-                    System.out.println("test");
-                    String response = "Error with ID";
-                    exchange.sendResponseHeaders(400, response.length());
-                    OutputStream os = exchange.getResponseBody();
-                    os.write(response.getBytes());
-                    os.close();
+                else{
+                    sendResult(exchange, "Error with ID", 400);
                 }
-                for(int i=0;i<a.length;i++){
-                    if(a[i].split("=")[0].compareTo("name") == 0){
-                        name =  a[i].split("=")[1];
-                    }
-                    if(a[i].split("=")[0].compareTo("email") == 0){
-                        email =  a[i].split("=")[1];
-                    }
-                    if(a[i].split("=")[0].compareTo("dateofbirth") == 0){
-                        dateofbirth =  a[i].split("=")[1];
-                    }
-                }
-                try{
-                    System.out.println("Update students set name='"+name+"',email='"+email+"',dateofbirth='"+dateofbirth+"' where id="+id+"");
-                    Statement stmt = connection.createStatement();
-                    stmt.executeUpdate("Update students set name='"+name+"',email='"+email+"',dateofbirth='"+dateofbirth+"' where id="+id+"");
-                }
-                catch (SQLException e) {
-                    exchange.sendResponseHeaders(400, 0);
-                }
-
             }
-            if(exchange.getRequestMethod().equals("POST")) {
-                InputStreamReader isr = new InputStreamReader(exchange.getRequestBody(), "utf-8");
-                BufferedReader br = new BufferedReader(isr);
-                int b;
-                StringBuilder buf = new StringBuilder();
-                while ((b = br.read()) != -1) {
-                    buf.append((char) b);
-                }
-                br.close();
-                isr.close();
-                String[] data =  buf.toString().split("=");
-                String[] lines =  data[1].split("%0A");
-
-                for(int i = 0;i<lines.length;i++){
-                    String[] sqlData = lines[i].split("%2C");
-                    for(int j = 0;j<sqlData.length;j++){
-                        System.out.println(sqlData[j]);
-                    }
-
+            //DELETE BY ID
+            if (exchange.getRequestURI().toString().contains("/del")) {
+                String stringId = exchange.getRequestURI().getQuery().split("=")[1];
+                if (checkifInt(stringId)) {
                     try {
                         Statement stmt = connection.createStatement();
-                        System.out.println("insert into students values("+sqlData[0]+",'"+sqlData[1]+"','"+sqlData[2]+"','"+sqlData[3]+"');");
-                        stmt.executeUpdate("insert into students values("+sqlData[0]+",'"+sqlData[1]+"','"+sqlData[2]+"','"+sqlData[3]+"');");
+                        stmt.executeUpdate("DELETE FROM students where id =" + exchange.getRequestURI().getQuery().split("=")[1]);
                     } catch (SQLException e) {
-                        e.printStackTrace();
-                        exchange.sendResponseHeaders(400,0);
+                        throw new RuntimeException(e);
                     }
+                } else {
+                    sendResult(exchange, "Error with ID", 400);
                 }
-                exchange.sendResponseHeaders(200,0);
             }
         }
+
     }
+
     static void startWebServer() throws IOException, SQLException, ClassNotFoundException {
         HttpServer server = HttpServer.create(new InetSocketAddress(8080), 0);
 
@@ -203,5 +155,87 @@ public class Main {
         // Start the server
         server.setExecutor(null); // Use the default executor
         server.start();
+    }
+    static boolean checkifInt(String s){
+        if(s == null || s.isEmpty()){
+            return false;
+        }
+        try{
+            double d =  Double.parseDouble(s);
+        } catch (NumberFormatException e) {
+            return false;
+        }
+        return true;
+    }
+    static void sendResult(HttpExchange exchange,String s,int code) throws IOException{
+        exchange.sendResponseHeaders(code, s.length());
+        OutputStream os = exchange.getResponseBody();
+        os.write(s.getBytes());
+        os.close();
+    }
+    static String getBody(HttpExchange exchange) throws IOException{
+        InputStreamReader isr = new InputStreamReader(exchange.getRequestBody(), "utf-8");
+        BufferedReader br = new BufferedReader(isr);
+        int b;
+        StringBuilder buf = new StringBuilder();
+        while ((b = br.read()) != -1) {
+            buf.append((char) b);
+        }
+        br.close();
+        isr.close();
+        return URLDecoder.decode(buf.toString(), StandardCharsets.UTF_8);
+    }
+}
+class Student{
+    public String id;
+    public String name;
+    public String email;
+    public String dateofbirth;
+    public Student(String id, String name, String email, String dateofbirth) {
+        this.id = id;
+        this.name = name;
+        this.email = email;
+        this.dateofbirth = dateofbirth;
+    }
+    static Student parseStudent(String s){
+        String[] data = s.split("&");
+        String stringId = "";
+        String name = "";
+        String email = "";
+        String dateofbirth = "";
+
+        for (int i = 0; i < data.length; i++) {
+            System.out.println(data[i]);
+            if (data[i].split("=")[0].compareTo("id") == 0) {
+                stringId = data[i].split("=")[1];
+            }
+            if (data[i].split("=")[0].compareTo("name") == 0) {
+                name = data[i].split("=")[1];
+            }
+            if (data[i].split("=")[0].compareTo("email") == 0) {
+                email = data[i].split("=")[1];
+            }
+            if (data[i].split("=")[0].compareTo("dateofbirth") == 0) {
+                dateofbirth = data[i].split("=")[1];
+            }
+        }
+        return new Student(stringId,name,email,dateofbirth);
+    }
+    static Student parseStudentCsv(String s) {
+        String[] data = s.split(",");
+        return new Student(data[0],data[1],data[2],data[3]);
+    }
+    public String generateUpdate(){
+        String res = "set ";
+        if(!(this.name == null || this.name.isEmpty())){
+            res += "name='"+this.name+"',";
+        }
+        if(!(this.email == null || this.email.isEmpty())){
+            res += "email='"+this.email+"',";
+        }
+        if(!(this.dateofbirth == null || this.dateofbirth.isEmpty())){
+            res += "dateofbirth='"+this.dateofbirth+"',";
+        }
+        return res.substring(0,res.length()-1);
     }
 }
