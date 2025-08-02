@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
+import java.net.URLDecoder;
 import java.sql.*;
 import java.util.ArrayList;
 import java.util.List;
@@ -36,11 +37,6 @@ public class Main {
     static class MyHandler implements HttpHandler {
         @Override
         public void handle(HttpExchange exchange) throws IOException {
-            Map<String, List<String>> m = exchange.getRequestHeaders();
-            m.forEach((k,v)->{
-                System.out.println(k);
-                v.forEach((s) -> System.out.println(s));
-            });
             if(exchange.getRequestURI().toString().contains("/del")){
                 System.out.println(exchange.getRequestURI().getQuery());
                 try{
@@ -99,6 +95,72 @@ public class Main {
                 catch (SQLException e) {
                     e.printStackTrace();
                 }
+            }
+            if(exchange.getRequestMethod().equals("PUT")){
+                InputStreamReader isr = new InputStreamReader(exchange.getRequestBody(), "utf-8");
+                BufferedReader br = new BufferedReader(isr);
+                int b;
+                StringBuilder buf = new StringBuilder();
+                while ((b = br.read()) != -1) {
+                    buf.append((char) b);
+                }
+                br.close();
+                isr.close();
+                System.out.println(URLDecoder.decode(buf.toString(), "UTF-8"));
+                String[] a =  URLDecoder.decode(buf.toString(), "UTF-8").split("&");
+                String name = "";
+                String email = "";
+                String dateofbirth = "";
+                String stringId = exchange.getRequestURI().getQuery().split("=")[1];
+                try{
+                    double d =  Double.parseDouble(stringId);
+                }
+                catch (NumberFormatException e){
+                    System.out.println("test");
+                    String response = "Error with ID";
+                    exchange.sendResponseHeaders(400, response.length());
+                    OutputStream os = exchange.getResponseBody();
+                    os.write(response.getBytes());
+                    os.close();
+                }
+                int id =  Integer.parseInt(stringId);
+                try {
+                    Statement stmt = connection.createStatement();
+                    ResultSet rs = stmt.executeQuery("Select from students where id=" + id);
+                    while(rs.next()){
+                        name =  rs.getString("name");
+                        email =  rs.getString("email");
+                        dateofbirth =  rs.getString("dateofbirth");
+                    }
+                }
+                catch (SQLException e) {
+                    System.out.println("test");
+                    String response = "Error with ID";
+                    exchange.sendResponseHeaders(400, response.length());
+                    OutputStream os = exchange.getResponseBody();
+                    os.write(response.getBytes());
+                    os.close();
+                }
+                for(int i=0;i<a.length;i++){
+                    if(a[i].split("=")[0].compareTo("name") == 0){
+                        name =  a[i].split("=")[1];
+                    }
+                    if(a[i].split("=")[0].compareTo("email") == 0){
+                        email =  a[i].split("=")[1];
+                    }
+                    if(a[i].split("=")[0].compareTo("dateofbirth") == 0){
+                        dateofbirth =  a[i].split("=")[1];
+                    }
+                }
+                try{
+                    System.out.println("Update students set name='"+name+"',email='"+email+"',dateofbirth='"+dateofbirth+"' where id="+id+"");
+                    Statement stmt = connection.createStatement();
+                    stmt.executeUpdate("Update students set name='"+name+"',email='"+email+"',dateofbirth='"+dateofbirth+"' where id="+id+"");
+                }
+                catch (SQLException e) {
+                    exchange.sendResponseHeaders(400, 0);
+                }
+
             }
             if(exchange.getRequestMethod().equals("POST")) {
                 InputStreamReader isr = new InputStreamReader(exchange.getRequestBody(), "utf-8");
