@@ -49,7 +49,7 @@ public class Main {
             }
             if (exchange.getRequestMethod().equals("GET")) {
                 //Get Student by ID
-                if (exchange.getRequestURI().getQuery().contains("id")) {
+                if(exchange.getRequestURI().toString().contains("id")) {
                     System.out.println(exchange.getRequestURI().getQuery().split("=")[1]);
                     try{
                         Statement stmt = connection.createStatement();
@@ -69,8 +69,7 @@ public class Main {
                         sendResult(exchange, "Error returning Students", 400);
                     }
                 }
-                //Get All Students
-                else {
+                else{
                     try {
                         Statement stmt = connection.createStatement();
                         ResultSet rs = stmt.executeQuery("SELECT * FROM students");
