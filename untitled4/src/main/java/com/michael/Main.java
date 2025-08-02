@@ -10,9 +10,13 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.sql.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 
 public class Main {
-    static void generateDatabase() throws SQLException, ClassNotFoundException {
+    static Connection connection;
+    static void connectToDatabase() throws SQLException, ClassNotFoundException {
         Class.forName("com.mysql.cj.jdbc.Driver");
         //Docker connection
         //connection = DriverManager.getConnection("jdbc:mysql://db/example?allowPublicKeyRetrieval=true&useSSL=false", "root", "db-vp2lf");
@@ -20,24 +24,11 @@ public class Main {
         connection = DriverManager.getConnection("jdbc:mysql://localhost:3306?allowPublicKeyRetrieval=true&useSSL=false", "root", "db-vp2lf");
         Statement stmt = connection.createStatement();
         stmt.executeUpdate("USE test;");
-        stmt.executeUpdate("DROP TABLE IF EXISTS students");
         stmt.executeUpdate("CREATE TABLE IF NOT EXISTS students (id int NOT NULL PRIMARY KEY,name varchar(64),email varchar(64),dateofbirth varchar(20),UNIQUE (id))");
         System.out.println("Database created successfully");
     }
-    static void startWebServer() throws IOException, SQLException, ClassNotFoundException {
-        HttpServer server = HttpServer.create(new InetSocketAddress(8080), 0);
-
-        // Create a context for a specific path and set the handler
-        server.createContext("/", new MyHandler());
-
-        // Start the server
-        server.setExecutor(null); // Use the default executor
-        server.start();
-    }
-
-    static Connection connection;
     public static void main(String[] args) throws Exception {
-        generateDatabase();
+        connectToDatabase();
         startWebServer();
 
     }
@@ -45,11 +36,29 @@ public class Main {
     static class MyHandler implements HttpHandler {
         @Override
         public void handle(HttpExchange exchange) throws IOException {
+            Map<String, List<String>> m = exchange.getRequestHeaders();
+            m.forEach((k,v)->{
+                System.out.println(k);
+                v.forEach((s) -> System.out.println(s));
+            });
             if(exchange.getRequestURI().toString().contains("/del")){
                 System.out.println(exchange.getRequestURI().getQuery());
                 try{
                     Statement stmt = connection.createStatement();
                     stmt.executeUpdate("DELETE FROM students where id ="+exchange.getRequestURI().getQuery().split("=")[1]);
+                } catch (SQLException e) {
+                    throw new RuntimeException(e);
+                }
+            };
+            if(exchange.getRequestURI().toString().contains("/teacher")){
+                System.out.println(exchange.getRequestURI().getQuery());
+                try{
+                    Statement stmt = connection.createStatement();
+                    ResultSet rs = stmt.executeQuery("SELECT * FROM students where id ="+exchange.getRequestURI().getQuery().split("=")[1]);
+                    while(rs.next()){
+                        System.out.println(rs.getInt("name"));
+                    }
+                    exchange.sendResponseHeaders(200, 0);
                 } catch (SQLException e) {
                     throw new RuntimeException(e);
                 }
@@ -67,9 +76,19 @@ public class Main {
                 try {
                     Statement stmt = connection.createStatement();
                     ResultSet rs = stmt.executeQuery("SELECT * FROM students");
-                    StringBuilder response = new StringBuilder();
+                    ArrayList<String> output = new ArrayList<String>();
                     while (rs.next()) {
-                        response.append(rs.getString("name"));
+                        StringBuilder line = new StringBuilder();
+                        line.append(rs.getString("id"));
+                        line.append(","+rs.getString("name"));
+                        line.append(","+rs.getString("email"));
+                        line.append(","+rs.getString("dateofbirth"));
+                        output.add(line.toString());
+                    }
+                    StringBuilder response = new StringBuilder();
+                    for (String s:output){
+                        response.append(s);
+                        response.append("\n");
                     }
                     exchange.sendResponseHeaders(200, response.length());
                     OutputStream os = exchange.getResponseBody();
@@ -91,35 +110,36 @@ public class Main {
                 }
                 br.close();
                 isr.close();
-                System.out.println(buf.toString());
-                String[] arr =  buf.toString().split("&");
-                int id = 0;
-                String name = "";
-                String email = "";
-                String dateofbirth = "";
-                for(int i = 0; i < arr.length; i++){
-                    String[] temp = arr[i].split("=");
-                    if(temp[0].equals("id")) {
-                        id = Integer.parseInt(temp[1]);
+                String[] data =  buf.toString().split("=");
+                String[] lines =  data[1].split("%0A");
+
+                for(int i = 0;i<lines.length;i++){
+                    String[] sqlData = lines[i].split("%2C");
+                    for(int j = 0;j<sqlData.length;j++){
+                        System.out.println(sqlData[j]);
                     }
-                    else if(temp[0].equals("name")) {
-                        name = temp[1];
-                    }
-                    else if(temp[0].equals("email")) {
-                        email = temp[1];
-                    }
-                    else if(temp[0].equals("dateofbirth")) {
-                        dateofbirth = temp[1];
+
+                    try {
+                        Statement stmt = connection.createStatement();
+                        System.out.println("insert into students values("+sqlData[0]+",'"+sqlData[1]+"','"+sqlData[2]+"','"+sqlData[3]+"');");
+                        stmt.executeUpdate("insert into students values("+sqlData[0]+",'"+sqlData[1]+"','"+sqlData[2]+"','"+sqlData[3]+"');");
+                    } catch (SQLException e) {
+                        e.printStackTrace();
+                        exchange.sendResponseHeaders(400,0);
                     }
                 }
-                try {
-                    Statement stmt = connection.createStatement();
-                    stmt.executeUpdate("INSERT into students values(" + id + ",'" + name + "','" + email + "','" + dateofbirth + "'" + ")");
-                    exchange.sendResponseHeaders(200,0);
-                } catch (Exception e) {
-                    exchange.sendResponseHeaders(400,0);
-                }
+                exchange.sendResponseHeaders(200,0);
             }
         }
+    }
+    static void startWebServer() throws IOException, SQLException, ClassNotFoundException {
+        HttpServer server = HttpServer.create(new InetSocketAddress(8080), 0);
+
+        // Create a context for a specific path and set the handler
+        server.createContext("/", new MyHandler());
+
+        // Start the server
+        server.setExecutor(null); // Use the default executor
+        server.start();
     }
 }
