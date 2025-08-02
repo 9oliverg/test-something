@@ -47,29 +47,52 @@ public class Main {
                 exchange.sendResponseHeaders(204, -1);
                 return;
             }
-            //Get All Students
             if (exchange.getRequestMethod().equals("GET")) {
-                try {
-                    Statement stmt = connection.createStatement();
-                    ResultSet rs = stmt.executeQuery("SELECT * FROM students");
-                    ArrayList<String> output = new ArrayList<String>();
-                    while (rs.next()) {
-                        StringBuilder line = new StringBuilder();
-                        line.append(rs.getString("id"));
-                        line.append("," + rs.getString("name"));
-                        line.append("," + rs.getString("email"));
-                        line.append("," + rs.getString("dateofbirth"));
-                        output.add(line.toString());
+                //Get Student by ID
+                if (exchange.getRequestURI().getQuery().contains("id")) {
+                    System.out.println(exchange.getRequestURI().getQuery().split("=")[1]);
+                    try{
+                        Statement stmt = connection.createStatement();
+                        ResultSet rs = stmt.executeQuery("SELECT * FROM students where id="+exchange.getRequestURI().getQuery().split("=")[1]);
+                        StringBuffer output = new StringBuffer();
+                        while (rs.next()) {
+                            StringBuilder line = new StringBuilder();
+                            line.append(rs.getString("id"));
+                            line.append("," + rs.getString("name"));
+                            line.append("," + rs.getString("email"));
+                            line.append("," + rs.getString("dateofbirth"));
+                            output.append(line.toString());
+                        }
+                        sendResult(exchange,output.toString(),200);
                     }
-                    StringBuilder response = new StringBuilder();
-                    for (String s : output) {
-                        response.append(s);
-                        response.append("\n");
+                    catch (SQLException e){
+                        sendResult(exchange, "Error returning Students", 400);
                     }
-                    sendResult(exchange,response.toString(),200);
+                }
+                //Get All Students
+                else {
+                    try {
+                        Statement stmt = connection.createStatement();
+                        ResultSet rs = stmt.executeQuery("SELECT * FROM students");
+                        ArrayList<String> output = new ArrayList<String>();
+                        while (rs.next()) {
+                            StringBuilder line = new StringBuilder();
+                            line.append(rs.getString("id"));
+                            line.append("," + rs.getString("name"));
+                            line.append("," + rs.getString("email"));
+                            line.append("," + rs.getString("dateofbirth"));
+                            output.add(line.toString());
+                        }
+                        StringBuilder response = new StringBuilder();
+                        for (String s : output) {
+                            response.append(s);
+                            response.append("\n");
+                        }
+                        sendResult(exchange, response.toString(), 200);
 
-                } catch (SQLException e) {
-                    sendResult(exchange,"Error returning Students",400);
+                    } catch (SQLException e) {
+                        sendResult(exchange, "Error returning Students", 400);
+                    }
                 }
             }
             if (exchange.getRequestMethod().equals("POST")) {
