@@ -141,7 +141,8 @@ public class Main {
                     try{
                         Statement stmt = connection.createStatement();
                         System.out.println("update students "+updateStudent.generateUpdate()+ "where id="+Integer.parseInt(stringId));
-                        stmt.executeUpdate("update students "+updateStudent.generateUpdate()+ "where id="+Integer.parseInt(stringId));
+                        stmt.executeUpdate("update students "+updateStudent.generateUpdate()+ " where id="+Integer.parseInt(stringId));
+                        sendResult(exchange, "Updated successfully", 200);
                     } catch (SQLException e) {
                         sendResult(exchange, "Error with Params", 400);
                     }
@@ -190,7 +191,10 @@ public class Main {
         return true;
     }
     static void sendResult(HttpExchange exchange,String s,int code) throws IOException{
-        exchange.sendResponseHeaders(code, s.length());
+        System.out.println(s);
+        System.out.println(s.getBytes().length);
+        System.out.println(s.length());
+        exchange.sendResponseHeaders(code, s.getBytes().length);
         OutputStream os = exchange.getResponseBody();
         os.write(s.getBytes());
         os.close();
