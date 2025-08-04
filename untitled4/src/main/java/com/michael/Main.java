@@ -33,6 +33,12 @@ public class Main {
     public static void main(String[] args) throws Exception {
         connectToDatabase();
         PopulateTable pT = new PopulateTable(connection);
+        pT.dropTables();
+        pT.createTables();
+        pT.addStudents();
+        pT.addTeachers();
+        pT.addClasses();
+        pT.addAttendance();
         startWebServer();
 
     }
@@ -124,12 +130,11 @@ public class Main {
                         ResultSet rs = stmt.executeQuery("SELECT * FROM students");
                         ArrayList<String> output = new ArrayList<String>();
                         while (rs.next()) {
-                            StringBuilder line = new StringBuilder();
-                            line.append(rs.getString("id"));
-                            line.append("," + rs.getString("name"));
-                            line.append("," + rs.getString("email"));
-                            line.append("," + rs.getString("dateofbirth"));
-                            output.add(line.toString());
+                            String line = rs.getString("id") +
+                                    "," + rs.getString("name") +
+                                    "," + rs.getString("email") +
+                                    "," + rs.getString("dateofbirth");
+                            output.add(line);
                         }
                         StringBuilder response = new StringBuilder();
                         for (String s : output) {
