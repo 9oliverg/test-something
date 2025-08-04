@@ -27,11 +27,12 @@ public class Main {
         connection = DriverManager.getConnection("jdbc:mysql://localhost:3306?allowPublicKeyRetrieval=true&useSSL=false", "root", "db-vp2lf");
         Statement stmt = connection.createStatement();
         stmt.executeUpdate("USE test;");
-        stmt.executeUpdate("CREATE TABLE IF NOT EXISTS students (id int NOT NULL PRIMARY KEY,name varchar(64),email varchar(64),dateofbirth varchar(20),UNIQUE (id))");
+
         System.out.println("Database created successfully");
     }
     public static void main(String[] args) throws Exception {
         connectToDatabase();
+        PopulateTable pT = new PopulateTable(connection);
         startWebServer();
 
     }
@@ -47,10 +48,58 @@ public class Main {
                 exchange.sendResponseHeaders(204, -1);
                 return;
             }
-            if (exchange.getRequestMethod().equals("GET")) {
+            //Used localhost:8080/submitAttendance?classId={classId}&studentId={studentId}
+            if(exchange.getRequestURI().getPath().equals("/submitAttendance")) {
+                String[] params = exchange.getRequestURI().getQuery().split("&");
+                try{
+                    Statement stmt = connection.createStatement();
+                    ResultSet rs = stmt.executeQuery("Select * from attendance where classId="+params[0].split("=")[1]+" AND studentId="+params[1].split("=")[1]);
+                    if(!rs.next()){
+                        sendResult(exchange, "Does not exsist", 400);
+                    }
+                    else{
+                        stmt.executeUpdate("UPDATE attendance set attended=1 where classId="+params[0].split("=")[1]+" AND studentId="+params[1].split("=")[1]);
+                        sendResult(exchange, "Complete", 200);
+                    }
+                }
+                catch(SQLException e){
+                    sendResult(exchange, "Error updating DB", 400);
+                }
+            }
+            //Used localhost:8080/getAttendance?classId={classId}
+            if(exchange.getRequestURI().getPath().equals("/getAttendance")) {
+                String[] params = exchange.getRequestURI().getQuery().split("&");
+                try {
+                    Statement stmt = connection.createStatement();
+                    ResultSet rs = stmt.executeQuery("SELECT a.name, b.attended FROM students a, attendance b WHERE a.id = b.studentId AND b.classID = "+params[0].split("=")[1]+";");
+                    ArrayList<String> attended = new ArrayList<String>();
+                    ArrayList<String> notAttended = new ArrayList<String>();
+                    while (rs.next()) {
+                        String name = rs.getString("name");
+                        if(Integer.parseInt(rs.getString("attended")) == 1){
+                            attended.add(name);
+                        }
+                        else{
+                            notAttended.add(name);
+                        }
+                    }
+                    StringBuilder builder = new StringBuilder();
+                    builder.append("Did Attend-\n");
+                    for(String s:attended){
+                        builder.append(s+"\n");
+                    }
+                    builder.append("Did Not Attend-\n");
+                    for(String s:notAttended){
+                        builder.append(s+"\n");
+                    }
+                    sendResult(exchange, builder.toString(), 200);
+                } catch (SQLException e) {
+                    sendResult(exchange, "Error SQL", 400);
+                }
+            }
+            else if (exchange.getRequestMethod().equals("GET")) {
                 //Get Student by ID
                 if(exchange.getRequestURI().toString().contains("id")) {
-                    System.out.println(exchange.getRequestURI().getQuery().split("=")[1]);
                     try{
                         Statement stmt = connection.createStatement();
                         ResultSet rs = stmt.executeQuery("SELECT * FROM students where id="+exchange.getRequestURI().getQuery().split("=")[1]);
@@ -191,9 +240,6 @@ public class Main {
         return true;
     }
     static void sendResult(HttpExchange exchange,String s,int code) throws IOException{
-        System.out.println(s);
-        System.out.println(s.getBytes().length);
-        System.out.println(s.length());
         exchange.sendResponseHeaders(code, s.getBytes().length);
         OutputStream os = exchange.getResponseBody();
         os.write(s.getBytes());
