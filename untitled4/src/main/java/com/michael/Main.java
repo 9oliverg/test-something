@@ -24,7 +24,7 @@ public class Main {
         //Docker connection
         //connection = DriverManager.getConnection("jdbc:mysql://db/example?allowPublicKeyRetrieval=true&useSSL=false", "root", "db-vp2lf");
         //Host machine connection
-        connection = DriverManager.getConnection("jdbc:mysql://localhost:3306?allowPublicKeyRetrieval=true&useSSL=false", "root", "db-vp2lf");
+        connection = DriverManager.getConnection("jdbc:mysql://localhost:3307?allowPublicKeyRetrieval=true&useSSL=false", "root", "db-vp2lf");
         Statement stmt = connection.createStatement();
         stmt.executeUpdate("USE test;");
 
@@ -54,6 +54,30 @@ public class Main {
                 exchange.sendResponseHeaders(204, -1);
                 return;
             }
+            
+            System.out.println(exchange.getRequestMethod()); 
+
+            if(exchange.getRequestMethod().equals("DELETE"))
+            {
+                System.out.println("To Check");
+                try {
+                    Statement stmt = connection.createStatement();
+    
+                  stmt.executeUpdate("Delete from attendance;"); // This one ? 
+                  stmt.executeUpdate("Delete from students;");
+
+                    
+                } catch (Exception e) {
+                    // TODO: handle exception
+                }
+
+            }
+
+            
+
+         
+
+
             //Used localhost:8080/submitAttendance?classId={classId}&studentId={studentId}
             if(exchange.getRequestURI().getPath().equals("/submitAttendance")) {
                 String[] params = exchange.getRequestURI().getQuery().split("&");
