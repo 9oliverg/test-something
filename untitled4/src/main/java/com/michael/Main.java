@@ -13,6 +13,8 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.sql.*;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
 
 public class Main {
     static Connection connection;
@@ -21,7 +23,7 @@ public class Main {
         //Docker connection
         //connection = DriverManager.getConnection("jdbc:mysql://db/example?allowPublicKeyRetrieval=true&useSSL=false", "root", "db-vp2lf");
         //Host machine connection
-        connection = DriverManager.getConnection("jdbc:mysql://localhost:3307?allowPublicKeyRetrieval=true&useSSL=false", "root", "db-vp2lf");
+        connection = DriverManager.getConnection("jdbc:mysql://localhost:3306?allowPublicKeyRetrieval=true&useSSL=false", "root", "db-vp2lf");
         Statement stmt = connection.createStatement();
         stmt.executeUpdate("USE test;");
 
@@ -30,12 +32,6 @@ public class Main {
     public static void main(String[] args) throws Exception {
         connectToDatabase();
         PopulateTable pT = new PopulateTable(connection);
-        pT.dropTables();
-        pT.createTables();
-        pT.addStudents();
-        pT.addTeachers();
-        pT.addClasses();
-        pT.addAttendance();
         startWebServer();
 
     }
@@ -51,10 +47,61 @@ public class Main {
                 exchange.sendResponseHeaders(204, -1);
                 return;
             }
-            
-            System.out.println(exchange.getRequestMethod()); 
+            if(exchange.getRequestURI().toString().substring(0,16).compareTo("/classSubmission") == 0){
+                ArrayList<String> body = new ArrayList<>(Arrays.asList(getBody(exchange).split("&")));
+                HashMap<String,String> a = new HashMap<String,String>();
+                for(String s : body){
+                    String[] temp = s.split("=");
+                    a.put(temp[0],temp[1]);
+                }
+                System.out.println(a);
+            }
+            else if(exchange.getRequestURI().toString().substring(0,7).compareTo("/signin") == 0){
+                String uniquelink = exchange.getRequestURI().toString().substring(8,40);
+                System.out.println(uniquelink);
+                try {
+                    Statement stmt = connection.createStatement();
+                    ResultSet rs = stmt.executeQuery("select * from attendance where uniquelink='"+uniquelink+"'");
+                    while(rs.next()){
+                        System.out.println(rs.getString("studentId"));
+                    }
+                    stmt.executeUpdate("update attendance set attended=1 where uniquelink='"+uniquelink+"'");
+                    sendResult(exchange,"Congratulations",200);
+                }
+                catch (SQLException e){
+                    sendResult(exchange,"Error",400);
+                }
+            }
+            else if(exchange.getRequestURI().toString().substring(0,10).compareTo("/viewClass") == 0){
+                String uniquelink = exchange.getRequestURI().toString().substring(11,43);
+                try {
+                    Statement stmt = connection.createStatement();
+                    ResultSet rs = stmt.executeQuery("Select * from class");
+                    while(rs.next()){
+                        if(rs.getString("uniquelink").equals(uniquelink)){
+                            System.out.println("Success");
+                            System.out.println(rs.getString("id"));
+                            int id = rs.getInt("id");
+                            String classname = rs.getString("classname");
+                            StringBuilder students = new StringBuilder();
+                            students.append(classname).append("\n");
+                            ResultSet rs2 =  stmt.executeQuery("Select * from attendance inner join students where attendance.studentId = students.id and attendance.classId="+id);
+                            while(rs2.next()){
+                                if (rs2.getInt("classId") == id){
+                                    students.append(rs2.getString("name") + "\n");
+                                }
+                            }
+                            sendResult(exchange,students.toString(),200);
+                        }
+                    }
 
-            if(exchange.getRequestMethod().equals("DELETE"))
+                } catch (SQLException e) {
+                    sendResult(exchange,"Issue",400);
+                }
+
+            }
+
+            else if(exchange.getRequestMethod().equals("DELETE"))
             {
                 System.out.println("To Check");
                 try {
@@ -70,15 +117,11 @@ public class Main {
 
             }
 
-            
-
-         
-
 
             //Used localhost:8080/submitAttendance?classId={classId}&studentId={studentId}
             //Use 2 fields, student ID and one other
             //Could potentially email out unique links for submitting attendance
-            if(exchange.getRequestURI().getPath().equals("/submitAttendance")) {
+            else if(exchange.getRequestURI().getPath().equals("/submitAttendance")) {
                 String[] params = exchange.getRequestURI().getQuery().split("&");
                 try{
                     Statement stmt = connection.createStatement();
@@ -96,7 +139,7 @@ public class Main {
                 }
             }
             //Used localhost:8080/getAttendance?classId={classId}
-            if(exchange.getRequestURI().getPath().equals("/getAttendance")) {
+            else if(exchange.getRequestURI().getPath().equals("/getAttendance")) {
                 String[] params = exchange.getRequestURI().getQuery().split("&");
                 try {
                     Statement stmt = connection.createStatement();
