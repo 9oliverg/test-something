@@ -1,5 +1,6 @@
 package com.michael;
 
+import com.sun.net.httpserver.Headers;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
 import com.sun.net.httpserver.HttpServer;
@@ -32,10 +33,15 @@ public class Main {
     public static void main(String[] args) throws Exception {
         connectToDatabase();
         PopulateTable pT = new PopulateTable(connection);
+
+        /*
         pT.dropTables();
         pT.createTables();
         pT.populateTables(new String[]{"students", "teachers", "class", "attendance"});
+
+         */
         startWebServer();
+
 
     }
 
@@ -43,7 +49,6 @@ public class Main {
         @Override
         public void handle(HttpExchange exchange) throws IOException {
 
-            System.out.println("HTTP GET " + exchange.getRequestMethod() + " " + exchange.getRequestURI());
             exchange.getResponseHeaders().add("Access-Control-Allow-Origin", "*");
             if (exchange.getRequestMethod().equalsIgnoreCase("OPTIONS")) {
                 exchange.getResponseHeaders().add("Access-Control-Allow-Methods", "GET, OPTIONS");
@@ -51,19 +56,18 @@ public class Main {
                 exchange.sendResponseHeaders(204, -1);
                 return;
             }
+
+            //Create a new class
             if(exchange.getRequestURI().toString().substring(0,16).compareTo("/classSubmission") == 0){
-                System.out.println("this");
                 ArrayList<String> body = new ArrayList<>(Arrays.asList(getBody(exchange).split("&")));
                 HashMap<String,String> a = new HashMap<String,String>();
                 for(String s : body){
                     String[] temp = s.split("=");
                     a.put(temp[0],temp[1]);
                 }
-                System.out.println(a);
                 try {
-                    System.out.println("test231231212312");
                     Statement stmt = connection.createStatement();
-                    ResultSet rs = stmt.executeQuery("select * from class.txt");
+                    ResultSet rs = stmt.executeQuery("select * from class");
                     ArrayList<String> links = new ArrayList<>();
                     while (rs.next()) {
                         links.add(rs.getString("uniquelink"));
@@ -80,7 +84,15 @@ public class Main {
                     sendResult(exchange,"Error",400);
                 }
             }
+
+            //Submit attendance for students with unique link
             else if(exchange.getRequestURI().toString().substring(0,7).compareTo("/signin") == 0){
+                Headers a = exchange.getRequestHeaders();
+                StringBuilder forensics =  new StringBuilder();
+                for (String key : a.keySet()) {
+                    forensics.append(key + ": " + a.get(key)+",");
+                }
+                System.out.println(forensics.toString());
                 String uniquelink = exchange.getRequestURI().toString().substring(8,40);
                 System.out.println(uniquelink);
                 try {
@@ -89,18 +101,19 @@ public class Main {
                     while(rs.next()){
                         System.out.println(rs.getString("studentId"));
                     }
-                    stmt.executeUpdate("update attendance set attended=1 where uniquelink='"+uniquelink+"'");
+                    stmt.executeUpdate("update attendance set attended=1,data='"+forensics.toString()+"' where uniquelink='"+uniquelink+"'");
                     sendResult(exchange,"Congratulations",200);
                 }
                 catch (SQLException e){
                     sendResult(exchange,"Error",400);
                 }
             }
+            //View class with unique link
             else if(exchange.getRequestURI().toString().substring(0,10).compareTo("/viewClass") == 0){
                 String uniquelink = exchange.getRequestURI().toString().substring(11,43);
                 try {
                     Statement stmt = connection.createStatement();
-                    ResultSet rs = stmt.executeQuery("Select * from class.txt");
+                    ResultSet rs = stmt.executeQuery("Select * from class");
                     while(rs.next()){
                         if(rs.getString("uniquelink").equals(uniquelink)){
                             System.out.println("Success");
@@ -125,6 +138,37 @@ public class Main {
 
             }
 
+            //Sign into class with unique link
+            else if(exchange.getRequestURI().toString().substring(0,12).compareTo("/signInClass") == 0){
+                System.out.println(exchange.getRequestURI().toString().substring(13,45));
+                try {
+                    Statement stmt = connection.createStatement();
+                    ResultSet rs = stmt.executeQuery("Select * from class where uniquelink='"+exchange.getRequestURI().toString().substring(13,45)+"'");
+                    HashMap<Integer,String> names = new HashMap<>();
+                    int id = 0;
+                    while(rs.next()){
+                        id = rs.getInt("id");
+                    }
+                    ResultSet rs2 = stmt.executeQuery("select * from attendance inner join students where students.id = attendance.studentId and classId="+id);
+                    while(rs2.next()){
+                        names.put(rs2.getInt("id"),rs2.getString("name"));
+                    }
+                    System.out.println(names);
+                    String name = exchange.getRequestURI().getQuery().split("=")[1].replaceAll("\"","");
+                    System.out.println(name);
+                    for(Integer key : names.keySet()){
+                        if(names.get(key).equalsIgnoreCase(name)){
+                            System.out.println(key);
+                        }
+                    }
+                } catch (SQLException e) {
+                    System.out.println("Error");
+                    System.out.println(e.getMessage());
+                    throw new RuntimeException(e);
+                }
+
+            }
+            //Delete all students
             else if(exchange.getRequestMethod().equals("DELETE"))
             {
                 System.out.println("To Check");

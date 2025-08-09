@@ -28,7 +28,7 @@ public class PopulateTable {
         //Duration, Date, Name, Description
         stmt.executeUpdate("CREATE TABLE IF NOT EXISTS class (id int NOT NULL AUTO_INCREMENT,classname varchar(64),teacherId int,starttime datetime,duration time,room varchar(20),uniquelink varchar(32),UNIQUE (id),PRIMARY KEY(id),FOREIGN KEY (teacherId) REFERENCES teachers(id))");
         //Ip address, Browser Footprint, Various forms of attendance(Remote, in person, others?)(Time pending), Time
-        stmt.executeUpdate("CREATE TABLE IF NOT EXISTS attendance (classID int,studentId int,attended int,uniquelink varchar(32), FOREIGN KEY (ClassID) REFERENCES class(id),FOREIGN KEY (studentId) REFERENCES students(id))");
+        stmt.executeUpdate("CREATE TABLE IF NOT EXISTS attendance (classID int,studentId int,attended int,uniquelink varchar(32),data varchar(1000), FOREIGN KEY (ClassID) REFERENCES class(id),FOREIGN KEY (studentId) REFERENCES students(id))");
     }
 
     public void populateTables(String[] tables) throws SQLException {
@@ -39,6 +39,7 @@ public class PopulateTable {
                 Scanner fileReader = new Scanner(file);
                 while (fileReader.hasNextLine()) {
                     String data = fileReader.nextLine();
+                    System.out.println(data);
                     stmt.executeUpdate(data);
                 }
                 fileReader.close();
