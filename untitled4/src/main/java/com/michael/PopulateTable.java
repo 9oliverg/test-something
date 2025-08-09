@@ -23,7 +23,9 @@ public class PopulateTable {
         Statement stmt = this.con.createStatement();
         stmt.executeUpdate("CREATE TABLE IF NOT EXISTS students (id int NOT NULL PRIMARY KEY,name varchar(64),email varchar(64),dateofbirth varchar(20),UNIQUE (id))");
         stmt.executeUpdate("CREATE TABLE IF NOT EXISTS teachers (id int NOT NULL PRIMARY KEY,name varchar(64),email varchar(64),room varchar(20),UNIQUE (id))");
+        //Duration, Date, Name, Description
         stmt.executeUpdate("CREATE TABLE IF NOT EXISTS class (id int NOT NULL PRIMARY KEY,teacherId int,time varchar(64),room varchar(20),UNIQUE (id),FOREIGN KEY (teacherId) REFERENCES teachers(id))");
+        //Ip address, Browser Footprint, Various forms of attendance(Remote, in person, others?)(Time pending), Time
         stmt.executeUpdate("CREATE TABLE IF NOT EXISTS attendance (classID int,studentId int,attended int, FOREIGN KEY (ClassID) REFERENCES class(id),FOREIGN KEY (studentId) REFERENCES students(id))");
     }
 

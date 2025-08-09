@@ -4,7 +4,6 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
 import com.sun.net.httpserver.HttpServer;
 
-import javax.swing.plaf.nimbus.State;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -14,8 +13,6 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.sql.*;
 import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
 
 public class Main {
     static Connection connection;
@@ -55,6 +52,8 @@ public class Main {
                 return;
             }
             //Used localhost:8080/submitAttendance?classId={classId}&studentId={studentId}
+            //Use 2 fields, student ID and one other
+            //Could potentially email out unique links for submitting attendance
             if(exchange.getRequestURI().getPath().equals("/submitAttendance")) {
                 String[] params = exchange.getRequestURI().getQuery().split("&");
                 try{
