@@ -32,6 +32,9 @@ public class Main {
     public static void main(String[] args) throws Exception {
         connectToDatabase();
         PopulateTable pT = new PopulateTable(connection);
+        pT.dropTables();
+        pT.createTables();
+        pT.populateTables(new String[]{"students", "teachers", "class", "attendance"});
         startWebServer();
 
     }
@@ -40,6 +43,7 @@ public class Main {
         @Override
         public void handle(HttpExchange exchange) throws IOException {
 
+            System.out.println("HTTP GET " + exchange.getRequestMethod() + " " + exchange.getRequestURI());
             exchange.getResponseHeaders().add("Access-Control-Allow-Origin", "*");
             if (exchange.getRequestMethod().equalsIgnoreCase("OPTIONS")) {
                 exchange.getResponseHeaders().add("Access-Control-Allow-Methods", "GET, OPTIONS");
@@ -48,6 +52,7 @@ public class Main {
                 return;
             }
             if(exchange.getRequestURI().toString().substring(0,16).compareTo("/classSubmission") == 0){
+                System.out.println("this");
                 ArrayList<String> body = new ArrayList<>(Arrays.asList(getBody(exchange).split("&")));
                 HashMap<String,String> a = new HashMap<String,String>();
                 for(String s : body){
@@ -55,6 +60,25 @@ public class Main {
                     a.put(temp[0],temp[1]);
                 }
                 System.out.println(a);
+                try {
+                    System.out.println("test231231212312");
+                    Statement stmt = connection.createStatement();
+                    ResultSet rs = stmt.executeQuery("select * from class.txt");
+                    ArrayList<String> links = new ArrayList<>();
+                    while (rs.next()) {
+                        links.add(rs.getString("uniquelink"));
+                        System.out.println(rs.getString("uniquelink"));
+                    }
+                    rs.close();
+                    String link = generateRandomLink(32);
+                    while(links.contains(link)){
+                        link = generateRandomLink(32);
+                    }
+                    System.out.println(link);
+                }
+                catch (SQLException e){
+                    sendResult(exchange,"Error",400);
+                }
             }
             else if(exchange.getRequestURI().toString().substring(0,7).compareTo("/signin") == 0){
                 String uniquelink = exchange.getRequestURI().toString().substring(8,40);
@@ -76,7 +100,7 @@ public class Main {
                 String uniquelink = exchange.getRequestURI().toString().substring(11,43);
                 try {
                     Statement stmt = connection.createStatement();
-                    ResultSet rs = stmt.executeQuery("Select * from class");
+                    ResultSet rs = stmt.executeQuery("Select * from class.txt");
                     while(rs.next()){
                         if(rs.getString("uniquelink").equals(uniquelink)){
                             System.out.println("Success");
@@ -327,6 +351,14 @@ public class Main {
         br.close();
         isr.close();
         return URLDecoder.decode(buf.toString(), StandardCharsets.UTF_8);
+    }
+    static String generateRandomLink(int length){
+        String Chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890";
+        StringBuilder sb = new StringBuilder();
+        for(int i = 0; i < length; i++){
+            sb.append(Chars.charAt((int) (Math.random()*Chars.length())));
+        }
+        return sb.toString();
     }
 }
 class Student{
