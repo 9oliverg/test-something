@@ -1,10 +1,10 @@
 package com.michael;
 
+import com.sun.net.httpserver.Headers;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
 import com.sun.net.httpserver.HttpServer;
 
-import javax.swing.plaf.nimbus.State;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -14,8 +14,8 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.sql.*;
 import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
+import java.util.Arrays;
+import java.util.HashMap;
 
 public class Main {
     static Connection connection;
@@ -24,7 +24,7 @@ public class Main {
         //Docker connection
         //connection = DriverManager.getConnection("jdbc:mysql://db/example?allowPublicKeyRetrieval=true&useSSL=false", "root", "db-vp2lf");
         //Host machine connection
-        connection = DriverManager.getConnection("jdbc:mysql://localhost:3307?allowPublicKeyRetrieval=true&useSSL=false", "root", "db-vp2lf");
+        connection = DriverManager.getConnection("jdbc:mysql://localhost:3306?allowPublicKeyRetrieval=true&useSSL=false", "root", "db-vp2lf");
         Statement stmt = connection.createStatement();
         stmt.executeUpdate("USE test;");
 
@@ -33,13 +33,15 @@ public class Main {
     public static void main(String[] args) throws Exception {
         connectToDatabase();
         PopulateTable pT = new PopulateTable(connection);
+
+        /*
         pT.dropTables();
         pT.createTables();
-        pT.addStudents();
-        pT.addTeachers();
-        pT.addClasses();
-        pT.addAttendance();
+        pT.populateTables(new String[]{"students", "teachers", "class", "attendance"});
+
+         */
         startWebServer();
+
 
     }
 
@@ -56,10 +58,120 @@ public class Main {
                 exchange.sendResponseHeaders(204, -1);
                 return;
             }
-            
-            System.out.println(exchange.getRequestMethod()); 
 
-            if(exchange.getRequestMethod().equals("DELETE"))
+            //Create a new class
+            if(exchange.getRequestURI().toString().substring(0,16).compareTo("/classSubmission") == 0){
+                ArrayList<String> body = new ArrayList<>(Arrays.asList(getBody(exchange).split("&")));
+                HashMap<String,String> a = new HashMap<String,String>();
+                for(String s : body){
+                    String[] temp = s.split("=");
+                    a.put(temp[0],temp[1]);
+                }
+                try {
+                    Statement stmt = connection.createStatement();
+                    ResultSet rs = stmt.executeQuery("select * from class");
+                    ArrayList<String> links = new ArrayList<>();
+                    while (rs.next()) {
+                        links.add(rs.getString("uniquelink"));
+                        System.out.println(rs.getString("uniquelink"));
+                    }
+                    rs.close();
+                    String link = generateRandomLink(32);
+                    while(links.contains(link)){
+                        link = generateRandomLink(32);
+                    }
+                    System.out.println(link);
+                }
+                catch (SQLException e){
+                    sendResult(exchange,"Error",400);
+                }
+            }
+
+            //Submit attendance for students with unique link
+            else if(exchange.getRequestURI().toString().substring(0,7).compareTo("/signin") == 0){
+                Headers a = exchange.getRequestHeaders();
+                StringBuilder forensics =  new StringBuilder();
+                for (String key : a.keySet()) {
+                    forensics.append(key + ": " + a.get(key)+",");
+                }
+                System.out.println(forensics.toString());
+                String uniquelink = exchange.getRequestURI().toString().substring(8,40);
+                System.out.println(uniquelink);
+                try {
+                    Statement stmt = connection.createStatement();
+                    ResultSet rs = stmt.executeQuery("select * from attendance where uniquelink='"+uniquelink+"'");
+                    while(rs.next()){
+                        System.out.println(rs.getString("studentId"));
+                    }
+                    stmt.executeUpdate("update attendance set attended=1,data='"+forensics.toString()+"' where uniquelink='"+uniquelink+"'");
+                    sendResult(exchange,"Congratulations",200);
+                }
+                catch (SQLException e){
+                    sendResult(exchange,"Error",400);
+                }
+            }
+            //View class with unique link
+            else if(exchange.getRequestURI().toString().substring(0,10).compareTo("/viewClass") == 0){
+                String uniquelink = exchange.getRequestURI().toString().substring(11,43);
+                try {
+                    Statement stmt = connection.createStatement();
+                    ResultSet rs = stmt.executeQuery("Select * from class");
+                    while(rs.next()){
+                        if(rs.getString("uniquelink").equals(uniquelink)){
+                            System.out.println("Success");
+                            System.out.println(rs.getString("id"));
+                            int id = rs.getInt("id");
+                            String classname = rs.getString("classname");
+                            StringBuilder students = new StringBuilder();
+                            students.append(classname).append("\n");
+                            ResultSet rs2 =  stmt.executeQuery("Select * from attendance inner join students where attendance.studentId = students.id and attendance.classId="+id);
+                            while(rs2.next()){
+                                if (rs2.getInt("classId") == id){
+                                    students.append(rs2.getString("name") + "\n");
+                                }
+                            }
+                            sendResult(exchange,students.toString(),200);
+                        }
+                    }
+
+                } catch (SQLException e) {
+                    sendResult(exchange,"Issue",400);
+                }
+
+            }
+
+            //Sign into class with unique link
+            else if(exchange.getRequestURI().toString().substring(0,12).compareTo("/signInClass") == 0){
+                System.out.println(exchange.getRequestURI().toString().substring(13,45));
+                try {
+                    Statement stmt = connection.createStatement();
+                    ResultSet rs = stmt.executeQuery("Select * from class where uniquelink='"+exchange.getRequestURI().toString().substring(13,45)+"'");
+                    HashMap<Integer,String> names = new HashMap<>();
+                    int id = 0;
+                    while(rs.next()){
+                        id = rs.getInt("id");
+                    }
+                    ResultSet rs2 = stmt.executeQuery("select * from attendance inner join students where students.id = attendance.studentId and classId="+id);
+                    while(rs2.next()){
+                        names.put(rs2.getInt("id"),rs2.getString("name"));
+                    }
+                    System.out.println(names);
+                    String name = exchange.getRequestURI().getQuery().split("=")[1].replaceAll("\"","");
+                    System.out.println(name);
+                    for(Integer key : names.keySet()){
+                        if(names.get(key).equalsIgnoreCase(name)){
+                            System.out.println(key);
+                        }
+                    }
+                } catch (SQLException e) {
+                    System.out.println("Error");
+                    System.out.println(e.getMessage());
+                    throw new RuntimeException(e);
+                }
+
+            }
+            //Delete all students
+            else if(exchange.getRequestMethod().equals("DELETE"))
             {
                 System.out.println("To Check");
                 try {
@@ -75,13 +187,11 @@ public class Main {
 
             }
 
-            
-
-         
-
 
             //Used localhost:8080/submitAttendance?classId={classId}&studentId={studentId}
-            if(exchange.getRequestURI().getPath().equals("/submitAttendance")) {
+            //Use 2 fields, student ID and one other
+            //Could potentially email out unique links for submitting attendance
+            else if(exchange.getRequestURI().getPath().equals("/submitAttendance")) {
                 String[] params = exchange.getRequestURI().getQuery().split("&");
                 try{
                     Statement stmt = connection.createStatement();
@@ -99,7 +209,7 @@ public class Main {
                 }
             }
             //Used localhost:8080/getAttendance?classId={classId}
-            if(exchange.getRequestURI().getPath().equals("/getAttendance")) {
+            else if(exchange.getRequestURI().getPath().equals("/getAttendance")) {
                 String[] params = exchange.getRequestURI().getQuery().split("&");
                 try {
                     Statement stmt = connection.createStatement();
@@ -287,6 +397,14 @@ public class Main {
         br.close();
         isr.close();
         return URLDecoder.decode(buf.toString(), StandardCharsets.UTF_8);
+    }
+    static String generateRandomLink(int length){
+        String Chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890";
+        StringBuilder sb = new StringBuilder();
+        for(int i = 0; i < length; i++){
+            sb.append(Chars.charAt((int) (Math.random()*Chars.length())));
+        }
+        return sb.toString();
     }
 }
 class Student{

@@ -5,7 +5,7 @@ document.getElementById("dothis").addEventListener("click",()=>{
     dob = document.getElementById("dob").value;
     fetch("http://localhost:8080", {
         method: "POST",
-        body: new URLSearchParams({
+        body: ({
             'id': id,
             'name': name,
             'email': email,
