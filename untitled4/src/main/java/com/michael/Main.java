@@ -46,6 +46,8 @@ public class Main {
     static class MyHandler implements HttpHandler {
         @Override
         public void handle(HttpExchange exchange) throws IOException {
+  
+
 
             exchange.getResponseHeaders().add("Access-Control-Allow-Origin", "*");
             if (exchange.getRequestMethod().equalsIgnoreCase("OPTIONS")) {
